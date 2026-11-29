@@ -1,9 +1,9 @@
-import os
-import wave
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+import torch
 
 from src import main as main_module
 from src.main import (
@@ -44,86 +44,49 @@ def test_transcribe_segments_skips_empty_text():
     assert results == []
 
 
-def test_diarize_writes_wav_with_correct_params():
-    """diarize() writes a mono 16-bit WAV at the given sample rate, then deletes it."""
+def test_diarizer_load():
+    with patch("src.main.Pipeline") as mock_pipeline:
+        pipeline = mock_pipeline.from_pretrained.return_value
+        diarizer = Diarizer()
+        diarizer.load("cpu", "hf-token")
+
+    mock_pipeline.from_pretrained.assert_called_once_with(
+        "pyannote/speaker-diarization-3.1", token="hf-token"
+    )
+    pipeline.to.assert_called_once_with(torch.device("cpu"))
+    assert diarizer._pipeline is pipeline
+
+
+def test_diarizer_diarize_uses_in_memory_pipeline():
     diarizer = Diarizer()
-    diarizer._pipeline = MagicMock()
+    pipeline = MagicMock()
+    diarizer._pipeline = pipeline
 
-    annotation = MagicMock()
-    annotation.itertracks.return_value = []
+    speaker_diarization = MagicMock()
+    speaker_diarization.itertracks.return_value = [
+        (SimpleNamespace(start=0.25, end=1.25), 0, "SPEAKER_00"),
+        (SimpleNamespace(start=2.0, end=3.5), 1, "SPEAKER_01"),
+    ]
+    pipeline.return_value = SimpleNamespace(speaker_diarization=speaker_diarization)
 
-    captured = {}
+    audio = np.arange(32_000, dtype=np.float32) / 32_000
+    result = diarizer.diarize(audio, 16_000)
 
-    def fake_source(path, sample_rate):
-        with wave.open(path, "rb") as wf:
-            captured["channels"] = wf.getnchannels()
-            captured["sampwidth"] = wf.getsampwidth()
-            captured["framerate"] = wf.getframerate()
-            captured["nframes"] = wf.getnframes()
-        captured["path"] = path
-        return MagicMock()
+    pipeline.assert_called_once()
+    pipeline_input = pipeline.call_args.args[0]
+    assert set(pipeline_input) == {"waveform", "sample_rate"}
+    assert pipeline_input["sample_rate"] == 16_000
+    assert torch.equal(
+        pipeline_input["waveform"], torch.from_numpy(audio).unsqueeze(0)
+    )
 
-    with patch("src.main.FileAudioSource", side_effect=fake_source), \
-         patch("src.main.StreamingInference") as mock_inf_cls:
-        mock_inf_cls.return_value.return_value = annotation
-        audio = np.zeros(3_200, dtype=np.float32)  # 0.2 s at 16 kHz
-        result = diarizer.diarize(audio, 16_000)
-
-    assert result == []
-    assert captured["channels"] == 1
-    assert captured["sampwidth"] == 2   # 16-bit
-    assert captured["framerate"] == 16_000
-    assert captured["nframes"] == 3_200
-    # Temp file must be deleted after diarize() returns
-    assert not os.path.exists(captured["path"])
-
-
-def test_diarize_writes_wav_in_multiple_chunks():
-    """diarize() writes all samples even when audio exceeds _WAV_CHUNK size."""
-    diarizer = Diarizer()
-    diarizer._pipeline = MagicMock()
-
-    annotation = MagicMock()
-    annotation.itertracks.return_value = []
-
-    captured = {}
-
-    def fake_source(path, sample_rate):
-        with wave.open(path, "rb") as wf:
-            captured["nframes"] = wf.getnframes()
-        return MagicMock()
-
-    # Use audio longer than _WAV_CHUNK (16_000) to exercise multi-chunk path
-    n_samples = Diarizer._WAV_CHUNK * 3 + 500
-    with patch("src.main.FileAudioSource", side_effect=fake_source), \
-         patch("src.main.StreamingInference") as mock_inf_cls:
-        mock_inf_cls.return_value.return_value = annotation
-        audio = np.zeros(n_samples, dtype=np.float32)
-        diarizer.diarize(audio, 16_000)
-
-    assert captured["nframes"] == n_samples
-
-
-def test_diarize_cleans_up_on_inference_error():
-    """Temp WAV file is deleted even when inference() raises."""
-    diarizer = Diarizer()
-    diarizer._pipeline = MagicMock()
-
-    captured_path = []
-
-    def fake_source(path, sample_rate):
-        captured_path.append(path)
-        return MagicMock()
-
-    with patch("src.main.FileAudioSource", side_effect=fake_source), \
-         patch("src.main.StreamingInference") as mock_inf_cls:
-        mock_inf_cls.return_value.side_effect = RuntimeError("inference failed")
-        audio = np.zeros(3_200, dtype=np.float32)
-        with pytest.raises(RuntimeError, match="inference failed"):
-            diarizer.diarize(audio, 16_000)
-
-    assert len(captured_path) == 1
-    assert not os.path.exists(captured_path[0])
+    assert len(result) == 2
+    assert result[0].speaker == "SPEAKER_00"
+    assert result[0].start == 0.25
+    assert result[0].end == 1.25
+    assert result[1].speaker == "SPEAKER_01"
+    assert result[1].start == 2.0
+    assert result[1].end == 3.5
 
 
 def test_record_until_enter_raises_when_no_frames_are_captured():

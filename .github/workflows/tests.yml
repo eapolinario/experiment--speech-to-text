@@ -12,16 +12,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
       - name: Sync dependencies
-        run: uv sync --all-groups
+        run: uv sync --python 3.14 --all-groups
 
       - name: Check installed dependencies
         run: uv pip check
