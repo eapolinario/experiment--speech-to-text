@@ -1,4 +1,4 @@
-# experiment--speech-to-text
+# Speech-to-text and speaker diarization experiment
 
 A Python REPL that records microphone input, identifies speakers via diarization, and transcribes each speaker's speech.
 
@@ -21,7 +21,7 @@ Device selection is automatic — no configuration needed.
 
 ## Diarization
 
-Speaker diarization uses [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1).
+Speaker diarization loads [pyannote/segmentation](https://huggingface.co/pyannote/segmentation) and [pyannote/embedding](https://huggingface.co/pyannote/embedding).
 
 ## Setup
 
@@ -29,11 +29,19 @@ Speaker diarization uses [pyannote/speaker-diarization-3.1](https://huggingface.
 
 - [Nix](https://nixos.org/) with flakes enabled
 - [direnv](https://direnv.net/) (recommended, for automatic shell activation)
-- A [HuggingFace token](https://huggingface.co/settings/tokens) with access to:
-  - [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) (accept gated access)
-  - [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) (accept gated access)
+- A [HuggingFace token](https://huggingface.co/settings/tokens) with gated access to:
+  - [pyannote/segmentation](https://huggingface.co/pyannote/segmentation)
+  - [pyannote/embedding](https://huggingface.co/pyannote/embedding)
 
-> **Note:** Setting `HF_TOKEN` in a `.env` file will authenticate your requests to the HuggingFace Hub and alleviate rate limit issues.
+Copy the environment template and add your token:
+
+```bash
+cp .env.example .env
+```
+
+Set `HF_TOKEN` in `.env`. The template also sets `TRANSCRIPTION_LANGUAGE=portuguese`, matching the application's Portuguese transcription setup.
+
+> **Note:** Setting `HF_TOKEN` in a `.env` file authenticates your requests to the HuggingFace Hub and alleviates rate-limit issues.
 
 ### Install
 

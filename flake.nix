@@ -1,5 +1,5 @@
 {
-  description = "Text to speech experiment";
+  description = "Speech-to-text and speaker diarization experiment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
