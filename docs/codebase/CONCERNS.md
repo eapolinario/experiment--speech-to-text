@@ -24,7 +24,7 @@
 
 | Risk | Evidence | Current mitigation | Gap |
 |------|----------|--------------------|-----|
-| Hugging Face token exposure | [src/main.py](../../src/main.py), [.gitignore](../../.gitignore) | `.env` is ignored and token is not printed | Add stronger local setup/rotation guidance |
+| Hugging Face token exposure | [src/main.py](../../src/main.py), [.gitignore](../../.gitignore) | `.env` is ignored, tokens may remain in the Hugging Face CLI cache, and token values are not printed | Add stronger local setup/rotation guidance |
 | Model supply-chain risk | Runtime model downloads | Gated Hugging Face checkpoint use | No revision pinning or artifact checksum policy |
 | Audio privacy | Raw microphone audio stays process-local | No network or persistence code exists | Document retention; none is currently written to disk by the app |
 
