@@ -99,7 +99,7 @@ class Diarizer:
         ]
 
 
-def load_models(hf_token: str | None):
+def load_models(hf_token: str | None, language: str = "portuguese"):
     if torch.cuda.is_available():
         device = "cuda"
     elif torch.backends.mps.is_available():
@@ -112,7 +112,8 @@ def load_models(hf_token: str | None):
         "automatic-speech-recognition",
         model=ASR_MODEL,
         device=device,
-        generate_kwargs={"language": "portuguese", "task": "transcribe"},
+        token=hf_token,
+        generate_kwargs={"language": language, "task": "transcribe"},
     )
     diarizer = Diarizer()
     diarizer.load(device, hf_token)
@@ -121,7 +122,12 @@ def load_models(hf_token: str | None):
 
 def record_until_enter() -> np.ndarray:
     frames = []
-    device_rate = int(sd.query_devices(kind="input")["default_samplerate"])
+    try:
+        device_rate = int(sd.query_devices(kind="input")["default_samplerate"])
+    except (KeyError, TypeError, ValueError):
+        raise RuntimeError("Unable to determine the input device sample rate.")
+    if device_rate <= 0:
+        raise RuntimeError("Unable to determine a valid input device sample rate.")
 
     def callback(indata, _frame_count, _time, _status):
         frames.append(indata.copy())
@@ -129,29 +135,43 @@ def record_until_enter() -> np.ndarray:
     with sd.InputStream(samplerate=device_rate, channels=1, dtype="float32", callback=callback):
         input("  [recording] Press Enter to stop...")
 
+    if not frames:
+        raise RuntimeError("No audio frames were captured. Please try recording again.")
+
     audio = np.concatenate(frames).flatten()
+    if len(audio) == 0:
+        raise RuntimeError("No audio frames were captured. Please try recording again.")
 
     if device_rate != SAMPLE_RATE:
         # Resample using torch to avoid depending on torchaudio as a transitive dependency.
         audio_tensor = torch.from_numpy(np.ascontiguousarray(audio)).unsqueeze(0).unsqueeze(0)  # shape: (1, 1, T)
         orig_len = audio_tensor.shape[-1]
         new_len = int(round(orig_len * SAMPLE_RATE / device_rate))
+        if new_len <= 0:
+            raise RuntimeError("The captured audio could not be resampled safely.")
         audio_resampled = torch.nn.functional.interpolate(
             audio_tensor, size=new_len, mode="linear", align_corners=False
         )
-        audio = audio_resampled.squeeze().numpy()
+        audio = audio_resampled.squeeze(0).squeeze(0).numpy()
     return audio
 
 
 def transcribe_segments(
     audio: np.ndarray, asr, diarizer: Diarizer
 ) -> list[tuple[str, str]]:
+    if audio is None or len(audio) == 0:
+        return []
+
     segments = diarizer.diarize(audio, SAMPLE_RATE)
 
     results = []
     for seg in segments:
         start = int(seg.start * SAMPLE_RATE)
         end = int(seg.end * SAMPLE_RATE)
+        start = max(0, min(start, len(audio)))
+        end = max(0, min(end, len(audio)))
+        if start >= end:
+            continue
         chunk = audio[start:end]
 
         if len(chunk) < SAMPLE_RATE * 0.1:
@@ -175,6 +195,7 @@ def main():
 
     load_dotenv()
     hf_token = os.environ.get("HF_TOKEN")
+    transcription_language = os.environ.get("TRANSCRIPTION_LANGUAGE") or "portuguese"
 
     if not hf_token:
         raise RuntimeError(
@@ -182,7 +203,7 @@ def main():
             "Add it to your .env file."
         )
 
-    asr, diarizer = load_models(hf_token)
+    asr, diarizer = load_models(hf_token, transcription_language)
     print("Ready. Press Enter to start recording. Ctrl-C or 'quit' to exit.\n")
 
     while True:
