@@ -5,7 +5,13 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from src.main import Diarizer, transcribe_segments
+from src import main as main_module
+from src.main import (
+    Diarizer,
+    load_models,
+    record_until_enter,
+    transcribe_segments,
+)
 
 
 def test_transcribe_segments_filters_short_chunks():
@@ -118,3 +124,116 @@ def test_diarize_cleans_up_on_inference_error():
 
     assert len(captured_path) == 1
     assert not os.path.exists(captured_path[0])
+
+
+def test_record_until_enter_raises_when_no_frames_are_captured():
+    with patch("src.main.sd.query_devices", return_value={"default_samplerate": 16000}), \
+         patch("src.main.sd.InputStream") as mock_input_stream, \
+         patch("builtins.input", return_value=""):
+        with pytest.raises(RuntimeError, match="No audio frames were captured"):
+            record_until_enter()
+
+    mock_input_stream.assert_called_once()
+
+
+def test_record_until_enter_resamples_mocked_device_rate():
+    def fake_input_stream(*_args, **kwargs):
+        callback = kwargs["callback"]
+        callback(np.ones((4, 1), dtype=np.float32), 4, None, None)
+        return MagicMock()
+
+    with patch("src.main.sd.query_devices", return_value={"default_samplerate": 8000}), \
+         patch("src.main.sd.InputStream", side_effect=fake_input_stream) as mock_input_stream, \
+         patch("builtins.input", return_value=""):
+        audio = record_until_enter()
+
+    mock_input_stream.assert_called_once()
+    assert audio.shape == (8,)
+    assert audio.dtype == np.float32
+    np.testing.assert_allclose(audio, np.ones(8, dtype=np.float32))
+
+
+def test_transcribe_segments_handles_empty_audio():
+    diarizer = MagicMock()
+    asr = MagicMock()
+
+    results = transcribe_segments(np.array([], dtype=np.float32), asr, diarizer)
+
+    assert results == []
+    diarizer.diarize.assert_not_called()
+    asr.assert_not_called()
+
+
+def test_transcribe_segments_clips_out_of_range_segment_boundaries():
+    diarizer = MagicMock()
+    diarizer.diarize.return_value = [
+        MagicMock(speaker="SPEAKER_00", start=-2.0, end=10.0),
+    ]
+    asr = MagicMock(return_value={"text": "clipped"})
+    audio = np.zeros(32_000, dtype=np.float32)
+
+    results = transcribe_segments(audio, asr, diarizer)
+
+    assert results == [("SPEAKER_00", "clipped")]
+    asr_args = asr.call_args.args[0]
+    assert asr_args["sampling_rate"] == 16_000
+    assert asr_args["raw"].shape == (32_000,)
+
+
+@pytest.mark.parametrize(
+    ("cuda_available", "mps_available", "expected_device"),
+    [
+        (True, True, "cuda"),
+        (False, True, "mps"),
+        (False, False, "cpu"),
+    ],
+)
+def test_load_models_device_priority(cuda_available, mps_available, expected_device):
+    with patch("src.main.torch.cuda.is_available", return_value=cuda_available), \
+         patch("src.main.torch.backends.mps.is_available", return_value=mps_available), \
+         patch("src.main.hf_pipeline", return_value=MagicMock()) as mock_pipeline, \
+         patch("src.main.Diarizer") as mock_diarizer_cls:
+        asr, diarizer = load_models("hf-token", "english")
+
+    mock_pipeline.assert_called_once()
+    assert mock_pipeline.call_args.kwargs["token"] == "hf-token"
+    assert mock_pipeline.call_args.kwargs["device"] == expected_device
+    assert mock_pipeline.call_args.kwargs["generate_kwargs"] == {
+        "language": "english",
+        "task": "transcribe",
+    }
+    mock_diarizer_cls.return_value.load.assert_called_once_with(expected_device, "hf-token")
+    assert asr is mock_pipeline.return_value
+    assert diarizer is mock_diarizer_cls.return_value
+
+
+@pytest.mark.parametrize(
+    ("transcription_language", "expected_language"),
+    [(None, "portuguese"), ("english", "english")],
+)
+def test_main_passes_transcription_language_to_load_models(
+    monkeypatch, transcription_language, expected_language
+):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("TRANSCRIPTION_LANGUAGE", raising=False)
+    if transcription_language is not None:
+        monkeypatch.setenv("TRANSCRIPTION_LANGUAGE", transcription_language)
+    monkeypatch.setenv("HF_TOKEN", "hf-token")
+
+    with patch("src.main.load_dotenv"), \
+         patch("src.main.load_models", return_value=(MagicMock(), MagicMock())) as mock_load_models, \
+         patch("builtins.input", return_value="quit"):
+        main_module.main()
+
+    mock_load_models.assert_called_once_with("hf-token", expected_language)
+
+
+def test_main_missing_hf_token_starts_with_clear_error(monkeypatch):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+
+    with patch("src.main.load_dotenv"), \
+         patch("src.main.load_models") as mock_load_models:
+        with pytest.raises(RuntimeError, match="HF_TOKEN not set"):
+            main_module.main()
+
+    mock_load_models.assert_not_called()
