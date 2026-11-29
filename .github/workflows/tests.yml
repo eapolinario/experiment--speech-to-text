@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Sync dependencies
+        run: uv sync --python 3.14 --all-groups
+
+      - name: Check installed dependencies
+        run: uv pip check
+
+      - name: Run tests
+        run: uv run pytest
+
+      - name: Run coverage
+        run: uv run pytest --cov=src --cov-report=term-missing

@@ -1,5 +1,5 @@
 {
-  description = "Text to speech experiment";
+  description = "Speech-to-text and speaker diarization experiment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -21,7 +21,12 @@
       {
         devShells.default = pkgs.mkShell {
           packages = commonPackages;
-          shellHook = libPathHook;
+          shellHook = ''
+            ${libPathHook}
+            export UV_PYTHON_PREFERENCE=only-managed
+            export UV_PYTHON=3.14
+            uv python install 3.14
+          '';
         };
       });
 }
