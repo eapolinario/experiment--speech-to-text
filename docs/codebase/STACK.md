@@ -7,24 +7,24 @@
 | Area | Value | Evidence |
 |------|-------|----------|
 | Primary language | Python | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-| Runtime + version | CPython 3.12; `>=3.12,<3.13` | [pyproject.toml](../../pyproject.toml) |
-| Package manager | `uv` | [pyproject.toml](../../pyproject.toml), [Justfile](../../Justfile), [uv.lock](../../uv.lock) |
-| Module/build system | Plain Python script; no package build or packaging module declared | [Justfile](../../Justfile), [src/main.py](../../src/main.py) |
-| Development shell | Nix flakes with direnv | [flake.nix](../../flake.nix), [.envrc](../../.envrc) |
+| Runtime + version | CPython 3.14; `>=3.14,<3.15` | [.python-version](../../.python-version), [pyproject.toml](../../pyproject.toml) |
+| Python management | `uv` manages a managed CPython 3.14 interpreter | [flake.nix](../../flake.nix), [Justfile](../../Justfile), [.python-version](../../.python-version) |
+| Package manager / lock | `uv` with `uv.lock` | [pyproject.toml](../../pyproject.toml), [uv.lock](../../uv.lock) |
+| Module/build system | Single-module Python REPL; no package build step | [Justfile](../../Justfile), [src/main.py](../../src/main.py) |
+| Development shell | Nix flakes provide `uv`, `just`, and PortAudio | [flake.nix](../../flake.nix), [.envrc](../../.envrc) |
 
 ### 2) Production Frameworks and Dependencies
 
-| Dependency | Constraint | Role in system | Evidence |
-|------------|------------|----------------|----------|
-| `transformers` | `>=4.40` | Provides the Hugging Face automatic-speech-recognition pipeline | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-| `torch` | `>=2.0,<2.6` | Device detection, tensor resampling, model execution | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-| `torchaudio` | `>=2.0,<2.6` | Declared audio dependency; not imported directly by project source | [pyproject.toml](../../pyproject.toml) |
-| `sounddevice` | `>=0.4` | Reads live microphone input through PortAudio | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-| `diart` | `>=0.9` | Streaming diarization wrapper and audio source/inference classes | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-| `huggingface-hub` | `>=0.20` | Authenticated access to gated Hugging Face models | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-| `python-dotenv` | `>=1.0` | Loads `HF_TOKEN` from `.env` | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
-
-NumPy is imported directly in [src/main.py](../../src/main.py) but is not declared directly in [pyproject.toml](../../pyproject.toml); it is currently provided transitively.
+| Dependency | Constraint | Role | Evidence |
+|------------|------------|------|----------|
+| `torch` | `>=2.15,<2.16` | Tensor processing, resampling, device placement, model execution | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
+| `torchcodec` | `>=0.17,<0.18` | PyTorch audio decoding required by the pyannote 4 stack | [pyproject.toml](../../pyproject.toml), [uv.lock](../../uv.lock) |
+| `pyannote-audio` | `>=4.1,<5` | Full-recording speaker diarization pipeline | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
+| `transformers` | `>=5.24,<6` | Whisper automatic-speech-recognition pipeline | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
+| `huggingface-hub` | `>=2.5,<3` | Gated model authentication and downloads | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
+| `numpy` | `>=2.5,<3` | Audio arrays and numeric processing | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
+| `sounddevice` | `>=0.5.6,<0.6` | Live microphone capture through PortAudio | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
+| `python-dotenv` | `>=1.2.4,<2` | Loads `.env` configuration | [pyproject.toml](../../pyproject.toml), [src/main.py](../../src/main.py) |
 
 ### 3) Development Toolchain
 
@@ -32,15 +32,18 @@ NumPy is imported directly in [src/main.py](../../src/main.py) but is not declar
 |------|---------|----------|
 | `pytest` | Unit test runner | [pyproject.toml](../../pyproject.toml), [Justfile](../../Justfile) |
 | `pytest-cov` | Coverage reporting | [pyproject.toml](../../pyproject.toml), [Justfile](../../Justfile) |
-| `Nix` / `flake-utils` | Reproducible development shell | [flake.nix](../../flake.nix), [flake.lock](../../flake.lock) |
-| `Just` | Task runner for run, test, coverage, and dependency sync | [Justfile](../../Justfile) |
-| PortAudio | Native audio library loaded by `sounddevice` | [flake.nix](../../flake.nix) |
+| Nix flake / direnv | Reproducible tooling shell | [flake.nix](../../flake.nix), [.envrc](../../.envrc) |
+| `Just` | Run, test, coverage, and sync commands | [Justfile](../../Justfile) |
+| PortAudio | Native microphone library | [flake.nix](../../flake.nix) |
 
 No linter or formatter configuration is present.
 
 ### 4) Key Commands
 
 ```bash
+# Enter the Nix shell; uv is configured for Python 3.14
+nix develop
+
 # Install/update dependencies
 just sync
 
@@ -56,15 +59,17 @@ just test-cov
 
 ### 5) Environment and Config
 
-- Config sources: [`.envrc`](../../.envrc) activates the Nix flake; [`.env`](../../.env) is loaded by `python-dotenv`; [pyproject.toml](../../pyproject.toml) controls Python and uv dependency constraints.
-- Required env vars: `HF_TOKEN` (confirmed in [src/main.py](../../src/main.py)); no `.env.example` or template is committed.
-- Platform constraints: uv explicitly resolves only Linux and macOS in [pyproject.toml](../../pyproject.toml). The Nix shell supplies PortAudio and sets `LD_LIBRARY_PATH`/`DYLD_LIBRARY_PATH` in [flake.nix](../../flake.nix).
-- Hardware: CUDA, Apple MPS, or CPU is selected automatically in [src/main.py](../../src/main.py).
+- Config sources: [.python-version](../../.python-version), [pyproject.toml](../../pyproject.toml), [flake.nix](../../flake.nix), [.env.example](../../.env.example), and [.envrc](../../.envrc).
+- Required environment variables: `HF_TOKEN`; optional `TRANSCRIPTION_LANGUAGE` defaults to `portuguese`.
+- Dependency policy: `[tool.uv] no-build = true` prevents source builds and requires wheel availability.
+- Platform constraints: Linux and macOS resolution only; Windows is excluded.
+- Hardware: CUDA, Apple MPS, or CPU is selected automatically.
 
 ### 6) Evidence
 
 - [pyproject.toml](../../pyproject.toml)
 - [uv.lock](../../uv.lock)
+- [.python-version](../../.python-version)
 - [flake.nix](../../flake.nix)
 - [Justfile](../../Justfile)
 - [src/main.py](../../src/main.py)

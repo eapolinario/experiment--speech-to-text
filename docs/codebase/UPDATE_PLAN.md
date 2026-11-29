@@ -1,13 +1,22 @@
 # Repository Update Plan
 
+## Python 3.14 / pyannote 4 Migration Status
+
+- **Implementation status:** integrated on `main` after separate configuration, source, test, and review lanes.
+- **Runtime:** CPython 3.14.3 managed by `uv` inside the Nix flake; no Nix-provided Python package is used.
+- **Diarization:** pyannote-audio 4.1.1 loads `pyannote/speaker-diarization-3.1` through `Pipeline.from_pretrained` and processes the full recording in memory.
+- **Validation:** Nix shell sync, `uv lock --check`, `uv pip check`, Python compilation, 16 pytest tests, and 85% source coverage pass.
+- **Credentialed smoke test:** pipeline load and a silent 2-second CPU inference completed successfully on Python 3.14.3.
+- **Remaining action:** live CUDA/MPS/microphone smoke tests and owner decisions on branch cleanup and model-revision pinning.
+
 ## Baseline
 
-- **Current state:** `main` is synchronized with `origin/main` at `d617821`.
+- **Original state:** `main` matched `origin/main` at `d617821`.
 - **Open GitHub issues:** none.
-- **Open or draft pull requests:** none; PRs 1-12 are merged.
-- **Stale work:** all remote feature branches shown below come from merged work and are stale candidates for deletion.
-- **Primary validation:** `uv lock --check`, `uv pip check`, Python compilation, and 5 pytest tests pass.
-- **Known baseline coverage:** 53% for `src/main.py`.
+- **Open or draft pull requests:** all PRs 1-12 were merged.
+- **Stale work:** remote feature branches from merged PRs remain candidates for deletion.
+- **Initial validation:** `uv lock --check`, `uv pip check`, Python compilation, and 5 pytest tests passed.
+- **Initial coverage:** 53% for `src/main.py`.
 
 ## Goals
 

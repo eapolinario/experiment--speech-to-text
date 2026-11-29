@@ -6,54 +6,52 @@
 
 | Severity | Concern | Evidence | Impact | Suggested action |
 |----------|---------|----------|--------|------------------|
-| High | The project name, Nix description, and runtime behavior disagree: metadata says text-to-speech while the app is a microphone speech-to-text/diarization REPL | [pyproject.toml](../../pyproject.toml), [flake.nix](../../flake.nix), [README.md](../../README.md), [src/main.py](../../src/main.py) | Confusing package identity and onboarding | Decide the canonical project purpose, then rename or update metadata consistently |
-| Medium | NumPy is used directly but not declared as a direct dependency | [src/main.py](../../src/main.py), [pyproject.toml](../../pyproject.toml) | Dependency resolution could break if transitive packages change | Add an explicit `numpy` constraint if it is intentionally a direct runtime dependency |
-| Medium | No CI workflow or automated coverage gate | `.github/` and CI configs are absent; [Justfile](../../Justfile) | Regressions are not automatically checked | Add test/coverage automation for supported Linux/macOS environments |
-| Medium | Full recording remains in memory and ASR inference is sequential across all speaker turns | [src/main.py](../../src/main.py) | Memory use and processing time grow with recording length and number of turns | Track memory/performance targets and consider bounded processing/batching only if product requirements justify it |
-| Medium | Fixed Portuguese transcription language and fixed model IDs limit general use | [src/main.py](../../src/main.py), [README.md](../../README.md) | The app will not adapt to another language or approved model without code changes | Decide whether language/model configuration belongs in env vars or CLI options |
+| Medium | Full recordings remain in memory | [src/main.py](../../src/main.py) | RAM use grows with recording length | Add explicit limits or benchmark memory before real-time use |
+| Medium | Whisper runs once per detected turn | [src/main.py](../../src/main.py) | Latency grows with turn count | Decide whether batch or streaming ASR is required |
+| Medium | Live CUDA/MPS/microphone paths are not automated in CI | [tests/test_main.py](../../tests/test_main.py), [.github/workflows/tests.yml](../../.github/workflows/tests.yml) | Hardware-specific regressions may reach users | Add an opt-in credentialed/device smoke-test workflow |
+| Medium | Model revisions are not pinned | [src/main.py](../../src/main.py), [pyproject.toml](../../pyproject.toml) | Model behavior or assets may change | Pin approved Hugging Face revisions after validating the model |
+| Low | No linter or formatter | [pyproject.toml](../../pyproject.toml) | Style drift or static issues | Add one formatter/linter and a CI check if maintainership expands |
 
 ### 2) Technical Debt
 
-| Debt item | Why it exists | Where | Risk if ignored | Suggested fix |
-|-----------|---------------|-------|-----------------|---------------|
-| One module owns nearly every responsibility | It is a small experiment with a fast implementation path | [src/main.py](../../src/main.py) | Local changes affect startup, I/O, models, and CLI together | Split only if project scope grows; otherwise document module boundaries explicitly |
-| No linter or formatter configuration | Not currently configured | Repository root / [pyproject.toml](../../pyproject.toml) | Style and static issues can drift | Add a standard formatter/linter and test commands when maintainership expands |
-| No `.env.example` | Setup is described in README and local `.env` is ignored | [README.md](../../README.md), [.gitignore](../../.gitignore) | New developers may not know all required variables | Add a redacted environment template |
-| README/runtime model names may differ | Documentation and code describe model access at different levels | [README.md](../../README.md), [src/main.py](../../src/main.py) | Operators may request or expect the wrong Hugging Face repositories | Verify and align model documentation with runtime configuration |
-| Real-model and hardware paths are untested | Tests isolate external audio and diart dependencies | [tests/test_main.py](../../tests/test_main.py), [tests/conftest.py](../../tests/conftest.py) | CUDA/MPS/CPU, microphone, and gated-model failures may reach production unnoticed | Add a credentialed smoke-test checklist or opt-in integration tests |
+| Debt item | Where | Risk | Suggested fix |
+|-----------|-------|------|---------------|
+| One module owns CLI, capture, diarization, ASR, and startup | [src/main.py](../../src/main.py) | Broad impact from focused changes | Split only if repository scope grows |
+| Fixed/optional language string is not validated against supported languages | [src/main.py](../../src/main.py) | Unsupported values cause model errors | Add supported-language validation or user-facing configuration validation |
+| No persistent configuration beyond `.env` | [src/main.py](../../src/main.py), [.env.example](../../.env.example) | Configuration remains limited | Add CLI options or a config module if product use expands |
 
 ### 3) Security Concerns
 
-| Risk | OWASP category (if applicable) | Evidence | Current mitigation | Gap |
-|------|--------------------------------|----------|-----------------|-----|
-| Hugging Face token exposure | N/A (secret handling) | [src/main.py](../../src/main.py), [.gitignore](../../.gitignore) | `.env` is ignored and token is not logged by project code | No `.env.example`, rotation process, or secret-validation guidance |
-| Model supply-chain risk | N/A | Runtime downloads from Hugging Face | Hugging Face Hub is the expected source | No pinned model revisions or artifact verification |
-| Malicious or corrupted audio/model input | N/A | Local microphone only | No network-facing input is accepted | No explicit safety limits or resource checks beyond a 100 ms turn threshold |
+| Risk | Evidence | Current mitigation | Gap |
+|------|----------|--------------------|-----|
+| Hugging Face token exposure | [src/main.py](../../src/main.py), [.gitignore](../../.gitignore) | `.env` is ignored and token is not printed | Add stronger local setup/rotation guidance |
+| Model supply-chain risk | Runtime model downloads | Gated Hugging Face checkpoint use | No revision pinning or artifact checksum policy |
+| Audio privacy | Raw microphone audio stays process-local | No network or persistence code exists | Document retention; none is currently written to disk by the app |
 
 ### 4) Performance and Scaling Concerns
 
-| Concern | Evidence | Current symptom | Scaling risk | Suggested improvement |
-|---------|----------|-----------------|-------------|---------------------|
-| Long recordings retain all float32 samples | [src/main.py](../../src/main.py) | Current memory grows with microphone duration | Longer sessions increase RAM and resampled tensor memory | Add a recording limit or maintain explicit memory-budget behavior |
-| Resampling allocates a new PyTorch tensor and NumPy array | [src/main.py](../../src/main.py) | Extra transient allocations for non-16 kHz devices | 1:1 and device-dependent resampling can spike memory | Accept a 16 kHz microphone stream when supported or benchmark resampling |
-| Whisper runs once per detected speaker turn | [src/main.py](../../src/main.py) | Processing time is proportional to turn count | Many turns increase latency | No batching is evident; [ASK USER] whether near-real-time latency is a requirement |
-| Diarizer temp WAV is written in chunks but diarization still needs a full source file | [src/main.py](../../src/main.py) | Disk use grows with recording length | Large recordings create large temporary files | Document storage limits; retain chunked conversion for memory control |
+| Concern | Evidence | Scaling risk | Suggested improvement |
+|---------|----------|--------------|---------------------|
+| Full NumPy/Torch waveform remains resident | [src/main.py](../../src/main.py) | Long recordings increase RAM | Set limits or stream where pyannote supports it safely |
+| Resampling allocates temporary tensors | [src/main.py](../../src/main.py) | Extra transient memory on non-16 kHz devices | Benchmark and prefer native 16 kHz input when supported |
+| Sequential ASR calls | [src/main.py](../../src/main.py) | Latency grows with turn count | Profile and batch only if product requirements justify it |
 
 ### 5) Fragile/High-Churn Areas
 
-| Area | Why fragile | Churn signal | Safe change strategy |
-|------|-------------|--------------|----------------------|
-| [src/main.py](../../src/main.py) | It combines audio, model, CLI, and cleanup behavior | Repository has recent diarization and OOM fixes in history | Make focused changes and run the five tests plus real-device smoke tests |
-| [tests/test_main.py](../../tests/test_main.py) | It validates temporary-resource behavior and mocked integrations | Test suite expanded around diarization cleanup and chunked WAV writes | Add one focused test for each edge case instead of broad rewrites |
+| Area | Why fragile | Safe change strategy |
+|------|-------------|----------------------|
+| [src/main.py](../../src/main.py) | Combines startup, hardware, capture, model, and CLI behavior | Make focused edits and run unit plus real CPU/device smoke tests |
+| [tests/test_main.py](../../tests/test_main.py) | Covers model mocks and edge cases | Add one test per new contract; keep external devices mocked |
+| [pyproject.toml](../../pyproject.toml), [uv.lock](../../uv.lock) | Native ML stacks are coupled | Upgrade by compatibility lane, not package-by-package |
 
-The repository scan found no high-churn files in the 90-day window, but recent git history shows active evolution in `src/main.py` and its tests.
+The repository scan reports active recent churn in `src/main.py`, `tests/test_main.py`, and migration configuration files.
 
 ### 6) `[ASK USER]` Questions
 
-1. [ASK USER] Should `experiment-text-to-speech` and the Nix description be renamed to match that this repository performs speech-to-text and speaker diarization?
-2. [ASK USER] Should Whisper transcription remain fixed to Portuguese, or become configurable for English and/or multiple languages?
-3. [ASK USER] Is the Windows exclusion in [pyproject.toml](../../pyproject.toml) intentional, or should support include Windows in the future?
-4. [ASK USER] Is this repository only an experiment, or should it grow toward a reliable CLI/product with CI, integration smoke tests, and a persistent language/model configuration?
+1. [ASK USER] Should `TRANSCRIPTION_LANGUAGE` remain configurable or be replaced by automatic language detection?
+2. [ASK USER] Is Windows support a future requirement, or should Linux/macOS remain the supported platform matrix?
+3. [ASK USER] Should model revisions be pinned to specific Hugging Face commits for reproducibility?
+4. [ASK USER] Is this repository an experiment or should it become a maintained CLI with real-device smoke tests?
 
 ### 7) Evidence
 

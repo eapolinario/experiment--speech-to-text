@@ -4,53 +4,52 @@
 
 ### 1) Architectural Style
 
-- Primary style: small, procedural REPL application with a thin `Diarizer` wrapper.
-- Why this classification: nearly all runtime behavior is implemented in [src/main.py](../../src/main.py); there are no controllers, services, repositories, web routes, workers, or separate domain packages.
-- Primary constraints: local microphone access, gated Hugging Face models, 16 kHz transcription audio, and hardware-dependent CUDA/MPS/CPU execution.
+- Primary style: small procedural REPL with a thin `Diarizer` wrapper.
+- Why: nearly all runtime behavior is in [src/main.py](../../src/main.py); no web, worker, repository, or domain-package layers exist.
+- Primary constraints: Python 3.14, local microphone access, gated Hugging Face models, full in-memory audio diarization, and 16 kHz ASR.
 
 ### 2) System Flow
 
 ```text
 REPL input
-  -> load HF models once
+  -> load Whisper and pyannote once
   -> record microphone until Enter
   -> resample to 16 kHz
-  -> write temporary 16-bit mono WAV
-  -> stream the WAV through diart/pyannote
-  -> receive timed speaker turns
-  -> transcribe each turn with Whisper
+  -> pass the complete waveform and sample rate in memory
+  -> receive pyannote speaker-diarization annotations
+  -> transcribe each 100 ms+ turn with Whisper
   -> print SPEAKER_NN: text
 ```
 
-1. [src/main.py](../../src/main.py) loads `.env`, requires `HF_TOKEN`, selects a device, and initializes Whisper and the diarizer.
-2. `main()` waits for a REPL command; a non-quit command starts `record_until_enter()`.
-3. The microphone callback collects float32 frames, and the function resamples them to 16 kHz with PyTorch interpolation when needed.
-4. `Diarizer.diarize()` writes a temporary mono 16-bit PCM WAV in bounded chunks, runs `StreamingInference`, converts annotation tracks into `DiarizationSegment` objects, and removes the temporary file.
-5. `transcribe_segments()` slices each speaker turn, drops chunks shorter than 100 ms or with empty ASR text, and returns `(speaker, text)` pairs.
+1. [src/main.py](../../src/main.py) loads `.env`, requires `HF_TOKEN`, reads `TRANSCRIPTION_LANGUAGE`, and selects CUDA/MPS/CPU.
+2. `main()` waits for commands; recording uses `sounddevice` callbacks and optional PyTorch linear resampling.
+3. `Diarizer.load()` calls `Pipeline.from_pretrained("pyannote/speaker-diarization-3.1", token=...)` and moves the pipeline to the selected device.
+4. `Diarizer.diarize()` sends `{"waveform": Tensor, "sample_rate": int}` directly to pyannote and extracts `DiarizeOutput.speaker_diarization` when present.
+5. `transcribe_segments()` clips speaker boundaries, drops short or empty turns, and calls Whisper once per retained turn.
 
 ### 3) Layer/Module Responsibilities
 
-| Layer or module | Owns | Must not own | Evidence |
-|-----------------|------|--------------|----------|
-| `main()` / REPL loop | Startup validation, command loop, model orchestration, final output | Native capture callbacks or model internals | [src/main.py](../../src/main.py) |
-| `record_until_enter()` | `sounddevice` input stream, frame collection, resampling | Speaker segmentation or transcription | [src/main.py](../../src/main.py) |
-| `Diarizer` | pyannote/diart configuration, WAV preparation, streaming inference | Microphone access or ASR prompt handling | [src/main.py](../../src/main.py) |
-| `transcribe_segments()` | Turn slicing, short-turn filtering, Whisper calls | Recording or model download | [src/main.py](../../src/main.py) |
+| Module | Owns | Must not own | Evidence |
+|--------|------|--------------|----------|
+| `main()` / REPL | Startup validation, command loop, output, runtime error recovery | Native capture callbacks or model internals | [src/main.py](../../src/main.py) |
+| `record_until_enter()` | Microphone frames and resampling | Speaker/ASR policy | [src/main.py](../../src/main.py) |
+| `Diarizer` | pyannote loading, device placement, in-memory inference | Microphone capture or output formatting | [src/main.py](../../src/main.py) |
+| `transcribe_segments()` | Turn slicing and Whisper calls | Recording or model download | [src/main.py](../../src/main.py) |
 
 ### 4) Reused Patterns
 
 | Pattern | Where found | Why it exists |
 |---------|-------------|---------------|
-| Facade/wrapper | `Diarizer` around diart models and streaming inference | Gives recording-level code a small `load`/`diarize` interface | [src/main.py](../../src/main.py) |
+| Facade/wrapper | `Diarizer` around `Pipeline` | Keeps the rest of the app focused on a `diarize()` interface | [src/main.py](../../src/main.py) |
 | Dataclass value object | `DiarizationSegment` | Carries speaker and time boundaries together | [src/main.py](../../src/main.py) |
-| Fail-fast startup | Missing `HF_TOKEN` raises immediately in `main()` | Prevents model loading without required gated-model credentials | [src/main.py](../../src/main.py) |
-| Temporary-resource cleanup | `NamedTemporaryFile` plus `finally` cleanup in `Diarizer.diarize()` | Ensures the WAV is removed after success or inference error | [src/main.py](../../src/main.py) |
+| Fail-fast startup | Missing `HF_TOKEN` raises immediately | Prevents model setup without gated-model credentials | [src/main.py](../../src/main.py) |
+| REPL recovery | Recording `RuntimeError` is caught and printed | Keeps the process usable after an empty or unavailable recording | [src/main.py](../../src/main.py) |
 
 ### 5) Known Architectural Risks
 
-- One source module mixes CLI orchestration, hardware selection, audio I/O, integration setup, and transcription policy, so changes can have broad local impact.
-- Recording length is held in memory and model operations are sequential: recording to diarization to one Whisper call per turn.
-- External model availability, Hugging Face access, and native PortAudio availability are startup/runtime dependencies with no persistence or service abstraction.
+- Full recordings remain in memory for pyannote and NumPy resampling, so long sessions increase RAM use.
+- Whisper inference is sequential per speaker turn, so latency grows with turn count.
+- The application is coupled to one source module and to the pyannote 3.1 pipeline checkpoint API exposed by pyannote-audio 4.
 
 ### 6) Evidence
 
