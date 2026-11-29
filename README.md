@@ -45,6 +45,8 @@ Set `HF_TOKEN` in `.env`. The template also sets `TRANSCRIPTION_LANGUAGE=portugu
 
 ### Install
 
+The Nix flake provides `uv`, `just`, and PortAudio. Inside the flake, `uv` manages the CPython 3.14 environment; it does not use a system or Nix-provided Python 3.14 package.
+
 With direnv (recommended — shell activates automatically on `cd`):
 
 ```bash

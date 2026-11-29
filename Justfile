@@ -1,13 +1,13 @@
 default: run
 
 run:
-    PYTHONPATH=. uv run src/main.py
+    PYTHONPATH=. uv run --python 3.14 src/main.py
 
 test:
-    uv run pytest
+    uv run --python 3.14 pytest
 
 test-cov:
-    uv run pytest --cov=src --cov-report=term-missing
+    uv run --python 3.14 pytest --cov=src --cov-report=term-missing
 
 sync:
-    uv sync --all-groups
+    uv sync --python 3.14 --all-groups
