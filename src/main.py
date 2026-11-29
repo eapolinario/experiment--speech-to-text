@@ -158,7 +158,7 @@ def main():
     warnings.filterwarnings("ignore", message=r".*Mean of empty slice.*", category=RuntimeWarning)
     warnings.filterwarnings("ignore", message=r".*invalid value encountered in divide.*", category=RuntimeWarning)
 
-    load_dotenv()
+    load_dotenv(".env")
     hf_token = os.environ.get("HF_TOKEN")
     transcription_language = (os.environ.get("TRANSCRIPTION_LANGUAGE") or "").strip() or "portuguese"
 

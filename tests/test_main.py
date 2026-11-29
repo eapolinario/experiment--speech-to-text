@@ -184,11 +184,12 @@ def test_main_passes_transcription_language_to_load_models(
     monkeypatch.setenv("HF_TOKEN", "hf-token")
 
     with patch("src.main.warnings.filterwarnings"), \
-         patch("src.main.load_dotenv"), \
+         patch("src.main.load_dotenv") as mock_load_dotenv, \
          patch("src.main.load_models", return_value=(MagicMock(), MagicMock())) as mock_load_models, \
          patch("builtins.input", return_value="quit"):
         main_module.main()
 
+    mock_load_dotenv.assert_called_once_with(".env")
     mock_load_models.assert_called_once_with("hf-token", expected_language)
 
 
