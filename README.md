@@ -21,7 +21,7 @@ Device selection is automatic — no configuration needed.
 
 ## Diarization
 
-Speaker diarization loads [pyannote/segmentation](https://huggingface.co/pyannote/segmentation) and [pyannote/embedding](https://huggingface.co/pyannote/embedding).
+Speaker diarization loads [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) through pyannote-audio 4.
 
 ## Setup
 
@@ -30,8 +30,7 @@ Speaker diarization loads [pyannote/segmentation](https://huggingface.co/pyannot
 - [Nix](https://nixos.org/) with flakes enabled
 - [direnv](https://direnv.net/) (recommended, for automatic shell activation)
 - A [HuggingFace token](https://huggingface.co/settings/tokens) with gated access to:
-  - [pyannote/segmentation](https://huggingface.co/pyannote/segmentation)
-  - [pyannote/embedding](https://huggingface.co/pyannote/embedding)
+  - [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
 
 Copy the environment template and add your token:
 
