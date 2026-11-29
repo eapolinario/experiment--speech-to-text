@@ -209,7 +209,7 @@ def test_load_models_device_priority(cuda_available, mps_available, expected_dev
 
 @pytest.mark.parametrize(
     ("transcription_language", "expected_language"),
-    [(None, "portuguese"), ("english", "english")],
+    [(None, "portuguese"), ("   ", "portuguese"), ("english", "english")],
 )
 def test_main_passes_transcription_language_to_load_models(
     monkeypatch, transcription_language, expected_language
@@ -220,7 +220,8 @@ def test_main_passes_transcription_language_to_load_models(
         monkeypatch.setenv("TRANSCRIPTION_LANGUAGE", transcription_language)
     monkeypatch.setenv("HF_TOKEN", "hf-token")
 
-    with patch("src.main.load_dotenv"), \
+    with patch("src.main.warnings.filterwarnings"), \
+         patch("src.main.load_dotenv"), \
          patch("src.main.load_models", return_value=(MagicMock(), MagicMock())) as mock_load_models, \
          patch("builtins.input", return_value="quit"):
         main_module.main()
@@ -228,10 +229,24 @@ def test_main_passes_transcription_language_to_load_models(
     mock_load_models.assert_called_once_with("hf-token", expected_language)
 
 
+def test_main_recovers_after_recording_error(monkeypatch, capsys):
+    monkeypatch.setenv("HF_TOKEN", "hf-token")
+
+    with patch("src.main.warnings.filterwarnings"), \
+         patch("src.main.load_dotenv"), \
+         patch("src.main.load_models", return_value=(MagicMock(), MagicMock())), \
+         patch("src.main.record_until_enter", side_effect=RuntimeError("No audio frames were captured")), \
+         patch("builtins.input", side_effect=["", "quit"]):
+        main_module.main()
+
+    assert "No audio frames were captured" in capsys.readouterr().out
+
+
 def test_main_missing_hf_token_starts_with_clear_error(monkeypatch):
     monkeypatch.delenv("HF_TOKEN", raising=False)
 
-    with patch("src.main.load_dotenv"), \
+    with patch("src.main.warnings.filterwarnings"), \
+         patch("src.main.load_dotenv"), \
          patch("src.main.load_models") as mock_load_models:
         with pytest.raises(RuntimeError, match="HF_TOKEN not set"):
             main_module.main()

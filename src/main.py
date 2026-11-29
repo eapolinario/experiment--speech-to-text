@@ -195,7 +195,7 @@ def main():
 
     load_dotenv()
     hf_token = os.environ.get("HF_TOKEN")
-    transcription_language = os.environ.get("TRANSCRIPTION_LANGUAGE") or "portuguese"
+    transcription_language = (os.environ.get("TRANSCRIPTION_LANGUAGE") or "").strip() or "portuguese"
 
     if not hf_token:
         raise RuntimeError(
@@ -216,7 +216,12 @@ def main():
         if cmd in ("quit", "exit"):
             break
 
-        audio = record_until_enter()
+        try:
+            audio = record_until_enter()
+        except RuntimeError as exc:
+            print(f"  {exc}")
+            continue
+
         segments = transcribe_segments(audio, asr, diarizer)
 
         print()
