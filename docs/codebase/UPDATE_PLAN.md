@@ -29,131 +29,105 @@
 
 ## GitHub and Repository Audit
 
-| Item | Finding | Required action |
+| Item | Finding | Current state |
 |---|---|---|
-| Issues | No issues exist; Issues are enabled | No issue updates or issue creation is needed |
-| PR #11 | Merged and represented by commit `d617821` | Update the PR description: the final implementation passes `HF_TOKEN` explicitly to diart model loaders and no longer calls `huggingface_hub.login()` |
-| PR #12 | Merged and its description matches the final cleanup, dependency, and test changes | No update needed |
+| Issues | No issues exist; Issues are enabled | No issue action is needed |
+| PR #11 | Merged as commit `d617821` | Description was updated to document explicit `HF_TOKEN` handling and final migrated behavior |
+| PR #12 | Merged and accurate | No update needed |
 | Open PRs | None | No merge action needed |
-| Merged remote branches | `claude/*`, `copilot/*`, and `fix/dependency-environments` refs remain | Treat as cleanup candidates; deletion is proposal-only until repository policy is confirmed |
-| CI | No workflow files exist | Add unit-test CI |
-| Releases | No releases exist | No release changes requested |
+| Remote feature branches | Merged branches remain as remote refs | Deletion is still owner-approved policy work; no branches have been deleted |
+| Branch deletion setting | GitHub currently retains deleted PR head branches | Owner decision is required to enable automatic deletion |
+| CI | No workflow existed in the original baseline | `.github/workflows/tests.yml` now runs Python 3.14 tests and coverage |
+| Releases | No releases exist | No release action requested |
 
 ## Workstreams
 
-### W1: Configuration and project identity
+### C1: Configuration and Python 3.14 — complete
 
-**Files:** `README.md`, `pyproject.toml`, `flake.nix`, `.env.example`
+**Files:** `.python-version`, `pyproject.toml`, `uv.lock`, `flake.nix`, `Justfile`, `README.md`
 
-- Rename package identity and the Nix description from text-to-speech to speech-to-text/diarization.
-- Keep the GitHub repository remote name unchanged unless the owner explicitly requests a repository rename.
-- Add a `.env.example` containing `HF_TOKEN=` and `TRANSCRIPTION_LANGUAGE=portuguese`.
-- Declare NumPy as a direct runtime dependency.
-- Add a brief setup note explaining that gated Hugging Face access is needed for `pyannote/segmentation` and `pyannote/embedding`.
-- Remove or align stale model names in the README with the models/configuration used by `src/main.py`.
-- Do not change the runtime language default until W2 implementation and tests agree on `portuguese` as the default.
+- CPython 3.14 is selected by `.python-version` and `pyproject.toml`.
+- uv installs and manages the interpreter inside the Nix development shell.
+- The Nix shell provides `uv`, `just`, and PortAudio rather than a Nix-managed Python package.
+- Native dependencies use prebuilt wheels and `[tool.uv] no-build = true` prevents local compilation.
+- NumPy, pyannote-audio, Transformers, Hugging Face Hub, Torch, TorchCodec, SoundDevice, pytest, and pytest-cov are direct runtime or development dependencies.
 
-**Acceptance:** setup instructions match `src/main.py`; no direct-runtime dependency is undeclared; no secret value is committed.
+**Acceptance:** `nix develop`, `uv sync --python 3.14 --all-groups`, `uv lock --check`, and `uv pip check` pass.
 
-### W2: Runtime robustness and language configuration
+### C2: Runtime and pyannote 4 migration — complete
 
 **Files:** `src/main.py`
 
-- Add `TRANSCRIPTION_LANGUAGE` environment handling with default `portuguese`.
-- Pass the selected language to the Whisper pipeline.
-- Consider passing `HF_TOKEN` explicitly to `hf_pipeline` for fresh environments, while preserving no-secret logging.
-- In `record_until_enter()`, raise a clear `RuntimeError` instead of allowing `np.concatenate()` to fail when no input frames were captured.
-- In `record_until_enter()`, handle an empty or unavailable resampling input safely.
-- In `transcribe_segments()`, return no results for empty audio and ensure time boundaries do not produce out-of-range chunks.
-- Preserve the existing hardware priority: CUDA, then MPS, then CPU.
-- Preserve 16 kHz transcription and chunked temporary-WAV cleanup behavior.
+- `Diarizer.load()` calls `Pipeline.from_pretrained("pyannote/speaker-diarization-3.1", token=hf_token)` and moves the pipeline to CUDA/MPS/CPU.
+- `Diarizer.diarize()` sends the complete waveform and 16 kHz sample rate to pyannote in memory.
+- `DiarizeOutput.speaker_diarization` is converted into `DiarizationSegment` values; direct annotations remain supported.
+- Whisper receives the configured `TRANSCRIPTION_LANGUAGE`, defaulting to `portuguese` for missing or whitespace-only values.
+- Empty recordings return no transcription work, and recording `RuntimeError` values return the REPL to the prompt.
 
-**Acceptance:** startup/configuration behavior is explicit, immediate Enter produces a readable error, and the existing 16 kHz/transcription flow remains intact.
+**Acceptance:** source imports and compile under Python 3.14; real CPU model loading and silent-audio inference pass.
 
-### W3: Tests and CI
+### C3: Tests and CI — complete
 
-**Files:** `tests/conftest.py`, `tests/test_main.py`, `.github/workflows/*.yml`
+**Files:** `tests/conftest.py`, `tests/test_main.py`, `.github/workflows/tests.yml`
 
-- Keep `sounddevice` mocked in unit tests so tests do not require live hardware.
-- Add tests for:
-  - immediate stop or no captured frames;
-  - empty audio in `transcribe_segments()`;
-  - resampling through the existing mocked-device path;
-  - `TRANSCRIPTION_LANGUAGE` default and override;
-  - missing `HF_TOKEN` startup behavior;
-  - CUDA/MPS/CPU device-priority branches;
-  - clipping/out-of-range segment boundaries;
-  - inference exception cleanup already covered by existing tests.
-- Add GitHub Actions to install Python 3.12 and run `uv sync --all-groups`, `uv pip check`, `uv run pytest`, and `uv run pytest --cov=src --cov-report=term-missing`.
-- Run Linux CI first; add macOS only after native PortAudio/model-test behavior is verified. Do not add Windows CI because the project explicitly excludes Windows in `pyproject.toml`.
+- SoundDevice is mocked so unit tests need no live microphone.
+- Tests cover no-capture, resampling, empty audio, clipped segments, language fallback, model device priority, pipeline loading/input shape, missing tokens, and REPL recovery.
+- CI uses Python 3.14 and runs dependency sync, dependency checks, pytest, and coverage.
+- No unit test requires a Hugging Face secret.
 
-**Acceptance:** tests cover configuration and recording failure paths, CI is reproducible, and no live Hugging Face credentials are needed for normal unit tests.
+**Acceptance:** 16 tests pass with 85% coverage under CPython 3.14.3.
 
-### W4: Dependency compatibility audit and staged upgrade
+### C4: Dependency upgrade audit — complete
 
-**Files:** `pyproject.toml`, `uv.lock` only after compatibility evidence
+**Files:** `pyproject.toml`, `uv.lock`
 
-- Audit direct dependencies separately from transitive packages.
-- Keep the current Torch/Torchaudio `<2.6` constraint until a compatibility matrix proves that diart/pyannote-audio work with a newer stack.
-- Check Transformers, huggingface-hub, diart, pyannote-audio, NumPy, pytest, and pytest-cov for compatible target versions.
-- Upgrade direct dependencies in one reviewed PR, then update `uv.lock` and rerun tests plus a credentialed real-model smoke test.
-- Do not upgrade every package reported as outdated in one PR.
+- The coordinated Python 3.14 stack was tested as a resolved wheel-only environment.
+- The full-recording implementation is based on the in-memory pyannote-audio 4 pipeline.
+- Future package upgrades should be staged by compatibility instead of updating every outdated package at once.
+- Live CUDA/MPS behavior and microphone capture remain hardware-dependent smoke-test gates.
 
-**Acceptance:** an upgrade has a documented compatibility reason, lockfile change, test result, and real-model smoke-test record when credentials and hardware are available.
+### R1: Repository publication — remaining
 
-### W5: GitHub metadata and branch cleanup
+- Push the local migration commits to `origin/main` only after final review and owner authorization.
+- Run `nix flake check --no-build` as a final Nix gate.
+- Run unit/coverage and real CPU model smoke gates.
+- Decide whether live CUDA/MPS/microphone smoke tests should run in a separate credentialed workflow.
 
-**Files:** GitHub PR metadata and remote Git refs; no source file required
+### R2: Branch and GitHub policy — owner decision
 
-- Update PR #11's description to match the merged implementation and remove the obsolete `huggingface_hub.login()` claim.
-- Leave PR #12 unchanged.
-- Do not create or close issues because none exist.
-- Delete merged remote branches only after owner confirmation; proposed refs are:
-  - `claude/diarization-models-research-kAsHU`
-  - `claude/fix-audio-oom-error-IDf97`
-  - `claude/refactor-backend-config-zmJp7`
-  - `claude/remove-diarizers-submodule-9jC6X`
-  - `claude/speaker-consistency-diarization-KrmuX`
-  - `claude/update-readme-gpu-support-yAKZg`
-  - `copilot/sub-pr-11`
-  - `copilot/sub-pr-3`
-  - `copilot/sub-pr-5`
-  - `copilot/sub-pr-8`
-  - `fix/dependency-environments`
-- Enable GitHub automatic deletion of merged branches after policy confirmation.
+- Confirm whether merged remote branches may be deleted.
+- Confirm whether GitHub automatic branch deletion should be enabled for future merges.
+- Do not delete branches or alter repository settings until the owner approves.
 
-**Acceptance:** PR description matches `main`; branch deletion is explicit and reversible or owner-approved.
+## Lane Board
 
-## Parallel Lane Board
-
-| Lane | CWD/isolation | Owned files or contract | Next gate |
-|---|---|---|---|
-| W1 docs/config | managed Git worktree | README/config/env template only | lock/sync and source-to-doc consistency review |
-| W2 runtime | managed Git worktree | `src/main.py` only | focused test repro and source review |
-| W3 tests/CI | managed Git worktree | `tests/**` and `.github/workflows/**` | unit suite and workflow syntax review |
-| W4 dependency audit | read-only or separate worktree | compatibility report only; no lockfile mutation in the audit pass | owner approval of target versions |
-| W5 GitHub metadata | repository/`gh` only | PR #11 body; no source mutation | PR description review |
-| W6 branch cleanup | proposal-only | remote branch deletion commands only | owner confirmation |
-
-W1 and W2 are independent and may start together. W3 should use the same agreed `TRANSCRIPTION_LANGUAGE` contract as W2 but does not need to wait for implementation if its test contract is recorded first. W4 is independent. W5 and W6 are independent repository-administration lanes.
+| Lane | Status | Handoff or remaining gate |
+|---|---|---|
+| C1 Python 3.14 configuration | Complete | `uv.lock`, Nix shell, and `.python-version` are integrated |
+| C2 pyannote 4 runtime | Complete | Live hardware/microphone smoke tests remain |
+| C3 tests and CI | Complete | CI has a Linux unit-test gate |
+| C4 dependency audit | Complete | Future upgrades require a coordinated compatibility review |
+| R1 repository publication | Waiting for owner authorization | Push/PR decision and final review |
+| R2 branch and GitHub policy | Waiting for owner approval | Remote branch deletion and automatic-branch-deletion setting |
 
 ## Execution Order
 
-1. **Start in parallel:** W1, W2, W3 test/CI design, W4 compatibility audit, W5 PR metadata, and W6 branch cleanup proposal.
-2. **Integrate:** merge lane diffs only after one owner per worktree and focused validation.
-3. **Review:** use fresh read-only reviewers for correctness, tests/CI, and documentation consistency.
-4. **Fix:** assign accepted findings back to the original lane writer.
-5. **Validate:** rerun affected tests and lock checks after integration.
-6. **Publish:** push, PR, or branch actions only after explicit publication authority and final review.
+1. **Validated:** migrate configuration, runtime, tests, CI, and codebase documentation.
+2. **Review:** run source, tests/CI, and documentation reviewers over the integrated result.
+3. **Complete remaining hardware gate:** run live CUDA/MPS/microphone smoke tests where available.
+4. **Publish:** push or open a PR only after owner authorization.
+5. **Clean up:** delete merged remote branches and enable automatic deletion only after policy approval.
 
 ## Verification Gates
 
 - `git diff --check`
+- `nix flake check --no-build`
+- `nix develop --command uv python install 3.14`
 - `uv lock --check`
 - `uv pip check`
-- `uv run python -m compileall -q src tests`
-- `uv run pytest`
-- `uv run pytest --cov=src --cov-report=term-missing`
+- `uv run --python 3.14 python -m compileall -q src tests`
+- `uv run --python 3.14 pytest`
+- `uv run --python 3.14 pytest --cov=src --cov-report=term-missing`
 - Fresh review of source, tests, docs, and external metadata.
 - Real microphone/model smoke test remains a credentialed, hardware-dependent gate; unit-test success does not replace it.
 
