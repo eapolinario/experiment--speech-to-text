@@ -16,7 +16,7 @@ just test-cov
 uv run --python 3.14 pytest --cov=src --cov-report=term-missing
 ```
 
-- Current local result: 16 tests pass under CPython 3.14.3; coverage is 85% for `src/main.py`.
+- Current local result: 17 tests pass under CPython 3.14.3 after adding cached-Hugging-Face-token coverage; coverage is 85% for `src/main.py`.
 
 ### 2) Test Layout
 

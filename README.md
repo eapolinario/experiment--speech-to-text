@@ -32,15 +32,27 @@ Speaker diarization loads [pyannote/speaker-diarization-3.1](https://huggingface
 - A [HuggingFace token](https://huggingface.co/settings/tokens) with gated access to:
   - [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
 
-Copy the environment template and add your token:
+Authenticate with Hugging Face once. This stores the token in the Hugging Face CLI cache; the app uses that cached token automatically:
+
+```bash
+just hf-login
+# or: nix run .#hf-login
+```
+
+Check which account is logged in:
+
+```bash
+just hf-status
+# or: nix run .#hf-status
+```
+
+You can also copy the environment template and set `HF_TOKEN` explicitly:
 
 ```bash
 cp .env.example .env
 ```
 
-Set `HF_TOKEN` in `.env`. The template also sets `TRANSCRIPTION_LANGUAGE=portuguese`, matching the application's Portuguese transcription setup.
-
-> **Note:** Setting `HF_TOKEN` in a `.env` file authenticates your requests to the HuggingFace Hub and alleviates rate-limit issues.
+The template also sets `TRANSCRIPTION_LANGUAGE=portuguese`, matching the application's Portuguese transcription setup. An explicit `HF_TOKEN` in `.env` takes precedence over the cached Hugging Face login.
 
 ### Install
 
@@ -74,3 +86,5 @@ just run
 | `just test` | Run tests |
 | `just test-cov` | Run tests with coverage |
 | `just sync` | Install/update dependencies |
+| `just hf-login` | Authenticate with Hugging Face through the CLI |
+| `just hf-status` | Show the currently logged-in Hugging Face account |

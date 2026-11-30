@@ -55,12 +55,16 @@ just test
 
 # Run coverage
 just test-cov
+
+# Authenticate with Hugging Face
+just hf-login
+just hf-status
 ```
 
 ### 5) Environment and Config
 
 - Config sources: [.python-version](../../.python-version), [pyproject.toml](../../pyproject.toml), [flake.nix](../../flake.nix), [.env.example](../../.env.example), and [.envrc](../../.envrc).
-- Required environment variables: `HF_TOKEN`; optional `TRANSCRIPTION_LANGUAGE` defaults to `portuguese`.
+- Authentication: `HF_TOKEN` is optional in `.env`; if absent, the app uses the Hugging Face CLI cache. `just hf-login` creates the cache entry, and `just hf-status` checks the active account. `TRANSCRIPTION_LANGUAGE` is optional and defaults to `portuguese`.
 - Dependency policy: `[tool.uv] no-build = true` prevents source builds and requires wheel availability.
 - Platform constraints: Linux and macOS resolution only; Windows is excluded.
 - Hardware: CUDA, Apple MPS, or CPU is selected automatically.

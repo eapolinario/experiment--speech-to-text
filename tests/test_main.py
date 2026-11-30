@@ -206,13 +206,28 @@ def test_main_recovers_after_recording_error(monkeypatch, capsys):
     assert "No audio frames were captured" in capsys.readouterr().out
 
 
+def test_main_uses_cached_hf_token(monkeypatch):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+
+    with patch("src.main.warnings.filterwarnings"), \
+         patch("src.main.load_dotenv"), \
+         patch("src.main.get_token", return_value="hf-cached-token") as mock_get_token, \
+         patch("src.main.load_models", return_value=(MagicMock(), MagicMock())) as mock_load_models, \
+         patch("builtins.input", return_value="quit"):
+        main_module.main()
+
+    mock_get_token.assert_called_once_with()
+    mock_load_models.assert_called_once_with("hf-cached-token", "portuguese")
+
+
 def test_main_missing_hf_token_starts_with_clear_error(monkeypatch):
     monkeypatch.delenv("HF_TOKEN", raising=False)
 
     with patch("src.main.warnings.filterwarnings"), \
          patch("src.main.load_dotenv"), \
+         patch("src.main.get_token", return_value=None), \
          patch("src.main.load_models") as mock_load_models:
-        with pytest.raises(RuntimeError, match="HF_TOKEN not set"):
+        with pytest.raises(RuntimeError, match="No Hugging Face token found"):
             main_module.main()
 
     mock_load_models.assert_not_called()

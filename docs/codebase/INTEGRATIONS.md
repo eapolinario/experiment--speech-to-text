@@ -20,9 +20,10 @@
 
 ### 3) Secrets and Credentials Handling
 
-- Credential source: [.env.example](../../.env.example) documents `HF_TOKEN`; [.env](../../.env) is ignored and loaded explicitly by `load_dotenv(".env")`.
+- Credential source: [.env.example](../../.env.example) documents optional `HF_TOKEN`; [.env](../../.env) is ignored and loaded explicitly by `load_dotenv(".env")`. If no environment token exists, [src/main.py](../../src/main.py) falls back to the Hugging Face CLI cache returned by `huggingface_hub.get_token()`.
 - Hardcoding: no token value is stored in source. [.gitignore](../../.gitignore) excludes `.env`.
 - Optional config: `TRANSCRIPTION_LANGUAGE` defaults to `portuguese` and accepts a non-empty override.
+- Authentication commands: `just hf-login` runs `hf auth login`; `just hf-status` runs `hf auth whoami`; matching Nix apps are available through `nix run .#hf-login` and `nix run .#hf-status`.
 - Lifecycle/rotation: `[TODO]` — no documented rotation or revocation process exists.
 
 ### 4) Reliability and Failure Behavior

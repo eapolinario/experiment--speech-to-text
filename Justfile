@@ -11,3 +11,9 @@ test-cov:
 
 sync:
     uv sync --python 3.14 --all-groups
+
+hf-login:
+    uv run --python 3.14 hf auth login
+
+hf-status:
+    uv run --python 3.14 hf auth whoami

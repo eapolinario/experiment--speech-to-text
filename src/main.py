@@ -6,6 +6,7 @@ import numpy as np
 import sounddevice as sd
 import torch
 from dotenv import load_dotenv
+from huggingface_hub import get_token
 from pyannote.audio import Pipeline
 from transformers import pipeline as hf_pipeline
 
@@ -159,13 +160,13 @@ def main():
     warnings.filterwarnings("ignore", message=r".*invalid value encountered in divide.*", category=RuntimeWarning)
 
     load_dotenv(".env")
-    hf_token = os.environ.get("HF_TOKEN")
+    hf_token = os.environ.get("HF_TOKEN") or get_token()
     transcription_language = (os.environ.get("TRANSCRIPTION_LANGUAGE") or "").strip() or "portuguese"
 
     if not hf_token:
         raise RuntimeError(
-            "HF_TOKEN not set. pyannote requires a HuggingFace token. "
-            "Add it to your .env file."
+            "No Hugging Face token found. Run `just hf-login`, use `nix run .#hf-login`, "
+            "or set HF_TOKEN in `.env`."
         )
 
     asr, diarizer = load_models(hf_token, transcription_language)

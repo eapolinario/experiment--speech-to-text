@@ -28,5 +28,33 @@
             uv python install 3.14
           '';
         };
+
+        apps = {
+          hf-login = flake-utils.lib.mkApp {
+            drv = pkgs.writeShellApplication {
+              name = "hf-login";
+              runtimeInputs = [ pkgs.uv ];
+              text = ''
+                export UV_PYTHON_PREFERENCE=only-managed
+                export UV_PYTHON=3.14
+                uv python install 3.14
+                uv run --python 3.14 hf auth login
+              '';
+            };
+          };
+
+          hf-status = flake-utils.lib.mkApp {
+            drv = pkgs.writeShellApplication {
+              name = "hf-status";
+              runtimeInputs = [ pkgs.uv ];
+              text = ''
+                export UV_PYTHON_PREFERENCE=only-managed
+                export UV_PYTHON=3.14
+                uv python install 3.14
+                uv run --python 3.14 hf auth whoami
+              '';
+            };
+          };
+        };
       });
 }

@@ -166,6 +166,7 @@ No linting or formatting config files found in project root.
 
 === ENVIRONMENT VARIABLE TEMPLATES ===
 --- .env.example ---
+# Optional. If empty, the app uses the token cached by `just hf-login`.
 HF_TOKEN=
 TRANSCRIPTION_LANGUAGE=portuguese
 
@@ -174,6 +175,9 @@ TRANSCRIPTION_LANGUAGE=portuguese
 None found.
 
 === GIT RECENT COMMITS (last 20) ===
+58d61d6 Merge pull request #13 from eapolinario/migration/python314-pyannote4
+32c957d docs: refresh update plan after migration
+84bec70 docs: refresh codebase docs for Python 3.14 migration
 e5d75cb fix: load dotenv explicitly in Python 3.14
 32a4fe8 docs: align pyannote model requirements with runtime
 5faa86e test: migrate CI and tests for pyannote 4.1
@@ -191,14 +195,20 @@ fa1577f Fix diarize() crash on short or silent recordings
 b796e87 Address code review: use exact 16_000 chunk size, add multi-chunk WAV test
 07c98bd Pass HF token explicitly to diart's segmentation and embedding models
 20cd696 Address review feedback: chunked WAV writes, suppress OSError on cleanup, add huggingface-hub dep, add diarize() tests
-cb96f88 Initial plan
-6d0b15f Migrate to Python 3.12 and diart 0.9 (pyannote 3.x) for streaming diarization
-373ddad Rewrite Diarizer docstring: explain VBx as the streaming blocker
 
 === HIGH-CHURN FILES (last 90 days, top 20) ===
    4 src/main.py
    4 tests/test_main.py
+   3 docs/codebase/UPDATE_PLAN.md
    3 README.md
+   2 docs/codebase/.codebase-scan.txt
+   2 docs/codebase/ARCHITECTURE.md
+   2 docs/codebase/CONCERNS.md
+   2 docs/codebase/CONVENTIONS.md
+   2 docs/codebase/INTEGRATIONS.md
+   2 docs/codebase/STACK.md
+   2 docs/codebase/STRUCTURE.md
+   2 docs/codebase/TESTING.md
    2 .github/workflows/tests.yml
    2 flake.nix
    2 pyproject.toml
@@ -206,22 +216,13 @@ cb96f88 Initial plan
    1 .python-version
    1 Justfile
    1 .env.example
-   1 docs/codebase/.codebase-scan.txt
-   1 docs/codebase/ARCHITECTURE.md
-   1 docs/codebase/CONCERNS.md
-   1 docs/codebase/CONVENTIONS.md
-   1 docs/codebase/INTEGRATIONS.md
-   1 docs/codebase/STACK.md
-   1 docs/codebase/STRUCTURE.md
-   1 docs/codebase/TESTING.md
-   1 docs/codebase/UPDATE_PLAN.md
 
 === MONOREPO SIGNALS ===
 No monorepo signals detected.
 
 === CODE METRICS ===
 Total files scanned: 21
-Total lines of code: 424
+Total lines of code: 440
 
 Files by language:
   Other: 18
@@ -229,15 +230,15 @@ Files by language:
 
 Top 10 largest files:
 uv.lock: 263.9KB
-docs/codebase/UPDATE_PLAN.md: 9.2KB
-tests/test_main.py: 7.6KB
-docs/codebase/CONCERNS.md: 7.0KB
-src/main.py: 6.4KB
-docs/codebase/STACK.md: 3.7KB
-docs/codebase/ARCHITECTURE.md: 3.6KB
-docs/codebase/INTEGRATIONS.md: 3.3KB
+tests/test_main.py: 8.2KB
+docs/codebase/UPDATE_PLAN.md: 7.9KB
+src/main.py: 6.5KB
+docs/codebase/CONCERNS.md: 4.6KB
+docs/codebase/STACK.md: 4.0KB
+docs/codebase/ARCHITECTURE.md: 3.2KB
+docs/codebase/INTEGRATIONS.md: 3.1KB
 docs/codebase/STRUCTURE.md: 2.9KB
-docs/codebase/CONVENTIONS.md: 2.9KB
+README.md: 2.6KB
 
 === CI/CD PIPELINES ===
 CI/CD: GitHub Actions
